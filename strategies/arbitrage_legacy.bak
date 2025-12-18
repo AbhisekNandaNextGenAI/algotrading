@@ -1,0 +1,57 @@
+from strategies.base import Strategy
+import time
+
+class FundingArbitrage(Strategy):
+    def __init__(self, client, symbol, entry_threshold=0.0001, exit_threshold=-0.0001):
+        super().__init__(client)
+        self.symbol = symbol
+        self.entry_threshold = entry_threshold
+        self.exit_threshold = exit_threshold
+        self.position_open = False
+
+    def setup(self):
+        print(f"Monitoring funding rates for {self.symbol}...")
+
+    def check_funding_rate(self):
+        funding_info = self.client.get_funding_rate(self.symbol)
+        # Assuming CCXT structure, adjusting if needed based on actual API response
+        rate = float(funding_info['fundingRate'])
+        return rate
+
+    def enter_position(self, amount_usd):
+        if self.position_open: return
+
+        print("High funding rate detected! Entering Arbitrage...")
+        # 1. Buy Spot
+        ticker = self.client.get_ticker(self.symbol)
+        price = float(ticker['last'])
+        qty = amount_usd / price
+        
+        self.client.place_order(self.symbol, 'buy', 'market', qty)
+        
+        # 2. Short Perp (Hedge)
+        self.client.place_order(self.symbol, 'sell', 'market', qty, params={'tdMode': 'isolated'})
+        
+        self.position_open = True
+        print(f"Arbitrage active. Hedged {qty} {self.symbol}")
+
+    def exit_position(self):
+        if not self.position_open: return
+        
+        print("Funding rate unfavorable! Exiting Arbitrage...")
+        # Close positions (logic simplified for brevity)
+        # In real world, need to track exact sizes and handle partial fills
+        self.client.place_order(self.symbol, 'sell', 'market', 0, params={'reduceOnly': True}) # Close spot (simulated logic)
+        self.client.place_order(self.symbol, 'buy', 'market', 0, params={'reduceOnly': True}) # Close perp
+        
+        self.position_open = False
+        print("Arbitrage closed.")
+
+    def run(self):
+        rate = self.check_funding_rate()
+        print(f"Current Funding Rate: {rate*100:.4f}%")
+        
+        if not self.position_open and rate > self.entry_threshold:
+            self.enter_position(amount_usd=100) # Hardcoded amount for now
+        elif self.position_open and rate < self.exit_threshold:
+            self.exit_position()

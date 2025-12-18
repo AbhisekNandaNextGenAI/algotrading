@@ -1,0 +1,11 @@
+pandas
+ccxt
+python-dotenv
+pytest
+requests
+fastapi
+uvicorn
+sqlalchemy
+asyncpg
+psycopg2-binary
+websockets
